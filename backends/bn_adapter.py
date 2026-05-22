@@ -96,11 +96,13 @@ class BNAdapter:
         src_text = asm_text
         if allow_labels:
             try:
-                src_text = self._preprocess_includes(src_text, base_dirs=[os.getcwd()])
+                src_text = self._preprocess_includes(
+                    src_text, base_dirs=[os.getcwd()])
             except Exception as inc_err:
                 raise RuntimeError(f"Preprocessor error: {inc_err}")
         # Sanitize assembly per mode
-        sanitized, line_map = self._sanitize_asm(src_text, keep_labels=bool(allow_labels))
+        sanitized, line_map = self._sanitize_asm(
+            src_text, keep_labels=bool(allow_labels))
 
         # Try Keystone assembler first (default)
         ks_err = None
@@ -186,7 +188,8 @@ class BNAdapter:
 
     def disassemble(self, data: bytes, arch_name: str, addr: int = 0) -> List[str]:
         if self.bn is None:
-            raise RuntimeError("Binary Ninja API is not available for disassembly.")
+            raise RuntimeError(
+                "Binary Ninja API is not available for disassembly.")
         arch = self._get_arch(arch_name)
         pos = 0
         lines: List[str] = []
@@ -195,7 +198,8 @@ class BNAdapter:
         # Heuristic: Use get_instruction_text in a loop
         while pos < len(b):
             try:
-                tokens, length = arch.get_instruction_text(b[pos:], view_addr + pos)
+                tokens, length = arch.get_instruction_text(
+                    b[pos:], view_addr + pos)
             except Exception as e:
                 # Emit undecoded remainder and break
                 lines.append(f"db {b[pos:].hex()}")
@@ -205,7 +209,7 @@ class BNAdapter:
                 lines.append(f"db {b[pos:].hex()}")
                 break
             txt = "".join([t.text for t in tokens]) if tokens else "(bad)"
-            bytes_hex = b[pos : pos + length].hex()
+            bytes_hex = b[pos: pos + length].hex()
             lines.append(f"{txt}")
             pos += length
         return lines
@@ -213,7 +217,8 @@ class BNAdapter:
     def disassemble_detailed(self, data: bytes, arch_name: str, addr: int = 0) -> List[str]:
         """Objdump-like lines: address: bytes  mnemonic operands"""
         if self.bn is None:
-            raise RuntimeError("Binary Ninja API is not available for disassembly.")
+            raise RuntimeError(
+                "Binary Ninja API is not available for disassembly.")
         arch = self._get_arch(arch_name)
         pos = 0
         lines: List[str] = []
@@ -231,7 +236,7 @@ class BNAdapter:
                 lines.append(f"{base+pos:08x}:  {rem.hex(' ')}\t.db")
                 break
             txt = "".join([t.text for t in tokens]) if tokens else "(bad)"
-            bytes_hex = b[pos : pos + length].hex(" ")
+            bytes_hex = b[pos: pos + length].hex(" ")
             lines.append(f"{base+pos:08x}:  {bytes_hex:<20}\t{txt}")
             pos += length
         return lines
@@ -239,14 +244,16 @@ class BNAdapter:
     def disassemble_spans(self, data: bytes, arch_name: str, addr: int = 0):
         """Return list of (start_offset, length) for each instruction line."""
         if self.bn is None:
-            raise RuntimeError("Binary Ninja API is not available for disassembly.")
+            raise RuntimeError(
+                "Binary Ninja API is not available for disassembly.")
         arch = self._get_arch(arch_name)
         pos = 0
         b = bytes(data)
         spans = []
         while pos < len(b):
             try:
-                _tokens, length = arch.get_instruction_text(b[pos:], addr + pos)
+                _tokens, length = arch.get_instruction_text(
+                    b[pos:], addr + pos)
             except Exception:
                 spans.append((pos, len(b) - pos))
                 break
@@ -301,12 +308,13 @@ class BNAdapter:
             else:
                 # In block mode, surface unsupported preprocessor directives (includes are expanded earlier)
                 if s.startswith('%'):
-                    raise RuntimeError(f"Unsupported NASM/YASM directive: '{s}'. Inline or remove macros/defines.")
+                    raise RuntimeError(
+                        f"Unsupported NASM/YASM directive: '{s}'. Inline or remove macros/defines.")
                 # Drop common assembler declarations and section directives
                 if re.match(r"^\s*\.", s):
                     # e.g., .intel_syntax, .text, .globl
                     continue
-                if re.match(r"^(?i)(global|extern|extrn)\b", s):
+                if re.match(r"^(global|extern|extrn)\b", s, re.IGNORECASE):
                     continue
             lines.append(s)
             mapping.append(idx)
@@ -334,13 +342,16 @@ class BNAdapter:
             out: List[str] = []
             for raw in buf.splitlines():
                 line = raw.strip()
-                m = re.match(r"^%?include\s+(?:'([^']+)'|\"([^\"]+)\"|([^'\"\s]+))\s*$", line, re.IGNORECASE)
+                m = re.match(
+                    r"^%?include\s+(?:'([^']+)'|\"([^\"]+)\"|([^'\"\s]+))\s*$", line, re.IGNORECASE)
                 if m:
                     inc_path = m.group(1) or m.group(2) or m.group(3)
                     full = _resolve(inc_path)
                     if not full:
-                        where = ", ".join(base_dirs) if base_dirs else os.getcwd()
-                        raise RuntimeError(f"include not found: {inc_path} (searched: {where})")
+                        where = ", ".join(
+                            base_dirs) if base_dirs else os.getcwd()
+                        raise RuntimeError(f"include not found: {
+                                           inc_path} (searched: {where})")
                     if full in seen:
                         # prevent recursive loops
                         continue
@@ -349,7 +360,8 @@ class BNAdapter:
                         with open(full, 'r', encoding='utf-8', errors='ignore') as f:
                             content = f.read()
                     except Exception as e:
-                        raise RuntimeError(f"unable to read include '{inc_path}': {e}")
+                        raise RuntimeError(
+                            f"unable to read include '{inc_path}': {e}")
                     out.append(_expand(content))
                 else:
                     out.append(raw)
@@ -387,7 +399,8 @@ class BNAdapter:
         # Extract the sanitized line content for quick hint
         try:
             san_lines = sanitized.splitlines()
-            bad_src = san_lines[line_no - 1] if 1 <= line_no <= len(san_lines) else ""
+            bad_src = san_lines[line_no -
+                                1] if 1 <= line_no <= len(san_lines) else ""
         except Exception:
             bad_src = ""
         hint = []
@@ -395,11 +408,13 @@ class BNAdapter:
             hint.append(f"at '{bad_src}'")
             # Heuristic: detect possible AT&T syntax which BN doesn't accept
             if any(ch in bad_src for ch in ('%', '$')):
-                hint.append("looks like AT&T syntax; use Intel or install Keystone (ATT)")
+                hint.append(
+                    "looks like AT&T syntax; use Intel or install Keystone (ATT)")
             # Heuristic: invalid operand count often due to extra commas
             if bad_src.count(',') >= 2:
                 hint.append("too many operands (extra comma?)")
-        loc = f"original line {orig_line}" if orig_line is not None else f"sanitized line {line_no}"
+        loc = f"original line {
+            orig_line}" if orig_line is not None else f"sanitized line {line_no}"
         augmented = f"{msg} [{loc}{('; ' + '; '.join(hint)) if hint else ''}]"
         try:
             return RuntimeError(augmented)
@@ -425,14 +440,16 @@ class BNAdapter:
             ks_arch, ks_mode = ks.KS_ARCH_MIPS, ks.KS_MODE_MIPS32
             ks_mode |= ks.KS_MODE_LITTLE_ENDIAN
         else:
-            raise RuntimeError(f"Keystone fallback unsupported for arch: {arch_name}")
+            raise RuntimeError(
+                f"Keystone fallback unsupported for arch: {arch_name}")
 
         try:
             engine = ks.Ks(ks_arch, ks_mode)
             # Detect AT&T syntax for x86 when '%' or '$' appear
             try:
                 if ks_arch == ks.KS_ARCH_X86 and any(ch in asm for ch in ('%', '$')):
-                    engine.syntax = ks.KS_OPT_SYNTAX_ATT  # type: ignore[attr-defined]
+                    # type: ignore[attr-defined]
+                    engine.syntax = ks.KS_OPT_SYNTAX_ATT
             except Exception:
                 # Older bindings may require option API
                 try:
@@ -448,7 +465,8 @@ class BNAdapter:
     # Optional: decompile to C-like text when decompiler is available
     def decompile(self, data: bytes, arch_name: str, addr: int = 0) -> str:
         if self.bn is None:
-            raise RuntimeError("Binary Ninja API is not available for decompilation.")
+            raise RuntimeError(
+                "Binary Ninja API is not available for decompilation.")
         arch = self._get_arch(arch_name)
         bv = None
         try:
@@ -460,7 +478,8 @@ class BNAdapter:
                 raw = self.bn.BinaryViewType["Raw"]
                 bv = raw.create(bytearray(data))
             except Exception as e:
-                raise RuntimeError(f"Unable to create BinaryView for decompilation: {e}")
+                raise RuntimeError(
+                    f"Unable to create BinaryView for decompilation: {e}")
         try:
             bv.arch = arch
         except Exception:
@@ -515,4 +534,5 @@ class BNAdapter:
             pass
 
         # Last resort
-        raise RuntimeError("Decompiler not available or failed to produce output.")
+        raise RuntimeError(
+            "Decompiler not available or failed to produce output.")
